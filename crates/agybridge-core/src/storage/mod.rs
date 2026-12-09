@@ -1,3 +1,5 @@
+pub mod sessions;
+
 use rusqlite::{Connection, TransactionBehavior};
 use std::{path::Path, time::Duration};
 use thiserror::Error;
@@ -7,6 +9,14 @@ const INITIAL_SCHEMA: &str = include_str!("migrations/001_initial.sql");
 
 #[derive(Debug, Error)]
 pub enum StorageError {
+    #[error("invalid stored data: {0}")]
+    InvalidData(&'static str),
+    #[error("resource not found")]
+    NotFound,
+    #[error("revision conflict")]
+    Conflict,
+    #[error("invalid state transition")]
+    InvalidTransition,
     #[error("database operation failed: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("unsupported database schema version: {0}")]
