@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "AgyBridge — Local AI Bridge",
-  "version": "3.1.0",
+  "name": "AgyBridge \u2014 Local AI Bridge",
+  "version": "3.1.1",
   "description": "Connect AI assistants to your local developer environment. Legacy desktop bridge connector.",
   "browser_specific_settings": {
     "gecko": {

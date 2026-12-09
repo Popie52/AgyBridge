@@ -35,10 +35,10 @@ const WORKSPACE_AUTO_TOOLS = new Set([
 ]);
 
 const DEFAULT_SETTINGS = {
-  autoSubmit: true,
-  autoBootstrap: true,
+  autoSubmit: false,
+  autoBootstrap: false,
   autoPopApprovals: true,
-  autonomyMode: 'full_auto', // 'full_auto' | 'workspace_auto' | 'ask'
+  autonomyMode: 'ask', // 'full_auto' | 'workspace_auto' | 'ask'
   autoApproveEdits: true,
   daemonUrl: DEFAULT_DAEMON_URL,
   authToken: DEFAULT_TOKEN,
@@ -178,7 +178,7 @@ async function handleIncomingDaemonEvent(evt) {
     const stateFooter = evt.state ? '\n' + formatStateTag(evt.state) : '';
     const payloadText = block + stateFooter;
     await sessionStore.set({ lastResultText: payloadText, lastToolName: 'background_process:' + (evt.processId || '') });
-    await deliverResultToTab(lastActiveTabId, payloadText, 'process ' + (evt.processId || ''), [], 'Background process finished');
+    // Retain the process result for explicit retrieval; never guess its destination.
   }
 }
 
@@ -390,6 +390,11 @@ async function handleDetectedEnvelope(envelope, force = false, sourceTabId = nul
 }
 
 async function sendTabProgress(tabId, statusText, isError = false, isWaiting = false) {
+  if (tabId && typeof tabId === "object") {
+    const current=await resolveConversationTarget(tabId.tabId);
+    if (!current || current.url!==tabId.url || current.documentNonce!==tabId.documentNonce) return;
+    tabId=tabId.tabId;
+  }
   if (!tabId) return;
   try {
     await chrome.tabs.sendMessage(tabId, {
@@ -401,24 +406,32 @@ async function sendTabProgress(tabId, statusText, isError = false, isWaiting = f
   } catch { /* ignore */ }
 }
 
+async function resolveConversationTarget(tabId) {
+  if (!Number.isInteger(tabId) || tabId<0) return null;
+  try {
+    const tab=await chrome.tabs.get(tabId);
+    const response=await chrome.tabs.sendMessage(tabId,{type:'GET_CONVERSATION_BINDING'},{frameId:0});
+    const binding=response?.binding;
+    if (!response?.ok || binding?.url!==tab.url || typeof binding.documentNonce!=='string') return null;
+    return {tabId,url:binding.url,documentNonce:binding.documentNonce};
+  } catch {return null;}
+}
+
 async function deliverResultToTab(tabId, formatted, toolName, attachments = [], label = null) {
   const settings = await getSettings();
-  let targetTabId = tabId || lastActiveTabId;
-  if (!targetTabId) {
-    const tabs = await chrome.tabs.query({ url: SUPPORTED_TAB_URLS });
-    const activeTab = tabs.find((t) => t.active) || tabs[0];
-    targetTabId = activeTab?.id || null;
-  }
-  if (!targetTabId) return false;
+  const target=tabId;
+  if (!target || !Number.isInteger(target.tabId) || typeof target.documentNonce!=='string') return false;
   try {
-    await chrome.tabs.sendMessage(targetTabId, {
-      type: 'DELIVER_RESULT',
-      formatted,
-      toolName,
-      label: label || ('Ran ' + (toolName || 'tool')),
-      attachments: Array.isArray(attachments) ? attachments : [],
-      autoSubmit: settings.autoSubmit !== false,
-    });
+    const tab=await chrome.tabs.get(target.tabId);
+    if(tab.url!==target.url)return false;
+    const response=await chrome.tabs.sendMessage(target.tabId, {
+      type:'DELIVER_RESULT',
+      binding:{url:target.url,documentNonce:target.documentNonce},
+      formatted,toolName,label:label || ('Ran ' + (toolName || 'tool')),
+      attachments:Array.isArray(attachments)?attachments:[],
+      autoSubmit:false,
+    },{frameId:0});
+    if(!response?.ok)return false;
     return true;
   } catch {
     return false;
@@ -718,7 +731,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         await sessionStore.set({ lastAttachments: [attachment] });
         const noteLine = attachment.note ? '\n' + attachment.note : '';
         const textMsg = '[Attached local file: ' + attachment.filename + ' (' + attachment.mimeType + ')]' + noteLine;
-        const delivered = await deliverResultToTab(msg.tabId || lastActiveTabId, textMsg, 'attach_file', [attachment], 'Attached ' + attachment.filename);
+        const delivered = await deliverResultToTab(await resolveConversationTarget(msg.tabId), textMsg, 'attach_file', [attachment], 'Attached ' + attachment.filename);
         sendResponse({ ok: true, attachment, delivered });
       })
       .catch((err) => sendResponse({ ok: false, error: err.message }));
@@ -771,8 +784,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'ENVELOPES_BATCH') {
     const list = Array.isArray(msg.envelopes) ? msg.envelopes : [];
     const forceLatest = Boolean(msg.forceLatest);
-    const sourceTabId = msg.sourceTabId || sender?.tab?.id || lastActiveTabId || null;
-    if (sourceTabId) lastActiveTabId = sourceTabId;
+    const sourceTabId = sender?.tab && sender.frameId===0 && msg.binding?.url===sender.url && typeof msg.binding.documentNonce==='string' ? {tabId:sender.tab.id,url:sender.url,documentNonce:msg.binding.documentNonce} : null;
+    if (sourceTabId === null) {
+      sendResponse({ok:false,error:"Tool requests must originate from a supported conversation tab"});
+      return false;
+    }
+    if (sourceTabId) lastActiveTabId = sourceTabId.tabId;
     const batchId = 'batch_' + crypto.randomUUID().slice(0, 8);
     let responded = false;
 

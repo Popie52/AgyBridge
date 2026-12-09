@@ -177,6 +177,7 @@ const processedDomNodes = new WeakSet();
 const MAX_AUTO_TURNS = 25;
 let autoTurnCount = 0;
 let latestFormattedResult = '';
+let latestResultBinding = null;
 let latestAttachments = [];
 let localPaused = false;
 let hudCollapsed = false;
@@ -186,6 +187,9 @@ let internalSendingLock = false;
 let pendingStabilitySig = '';
 let pendingStabilityCount = 0;
 let lastKnownUrl = location.href;
+const agyDocumentNonce = crypto.randomUUID();
+function currentConversationBinding(){return {url:location.href,documentNonce:agyDocumentNonce};}
+function matchesConversationBinding(binding){return binding?.url===location.href && binding?.documentNonce===agyDocumentNonce;}
 
 function isElementVisibleAndEnabled(el) {
   if (!el || el.disabled) return false;
@@ -535,7 +539,8 @@ function findEnabledSendButton() {
   return null;
 }
 
-function clickSendButtonWithRetry(composerEl, attempt = 0) {
+function clickSendButtonWithRetry(composerEl, attempt = 0, binding = currentConversationBinding()) {
+  if (!matchesConversationBinding(binding) || (composerEl && !composerEl.isConnected)) return false;
   const btn = findEnabledSendButton();
   if (btn) {
     internalSendingLock = true;
@@ -544,7 +549,7 @@ function clickSendButtonWithRetry(composerEl, attempt = 0) {
     return true;
   }
   if (attempt < 12) {
-    setTimeout(() => clickSendButtonWithRetry(composerEl, attempt + 1), 250);
+    setTimeout(() => clickSendButtonWithRetry(composerEl, attempt + 1, binding), 250);
     return false;
   }
   if (composerEl) {
@@ -653,11 +658,13 @@ function mountShadowHud() {
   });
 
   hudInsertBtn.addEventListener('click', () => {
+    if (!matchesConversationBinding(latestResultBinding)) {hudStatusEl.textContent='Result belongs to another conversation';return;}
+    const deliveryBinding=latestResultBinding;
     if (!latestFormattedResult && latestAttachments.length === 0) return;
     const el = latestFormattedResult ? insertTextIntoWebLlmComposer(latestFormattedResult) : findWebLlmComposer();
     const attached = latestAttachments.length ? attachFilesToWebLlmComposer(latestAttachments, el) : false;
     if (el || attached) {
-      setTimeout(() => clickSendButtonWithRetry(el), attached ? 700 : 250);
+      setTimeout(() => {if(matchesConversationBinding(deliveryBinding)&&(!el||el.isConnected))clickSendButtonWithRetry(el,0,deliveryBinding);}, attached ? 700 : 250);
       hudStatusEl.textContent = attached ? 'Sent result + attachment(s) to chat' : 'Sent tool result to chat';
       hudInsertBtn.classList.add('hidden');
       latestAttachments = [];
@@ -759,7 +766,9 @@ document.addEventListener(
   true
 );
 
-function scheduleResultDelivery(resultText, label, autoSubmit, attachments = []) {
+function scheduleResultDelivery(resultText, label, autoSubmit, attachments = [], binding = currentConversationBinding()) {
+  if (!matchesConversationBinding(binding)) return;
+  latestResultBinding=binding;
   mountShadowHud();
   scanInFlight = false;
   latestFormattedResult = resultText || '';
@@ -785,9 +794,10 @@ function scheduleResultDelivery(resultText, label, autoSubmit, attachments = [])
 
   pendingSubmitTimer = setTimeout(() => {
     pendingSubmitTimer = null;
+    if(!matchesConversationBinding(binding))return;
     hudCancelBtn.classList.add('hidden');
     if (isModelStreaming()) {
-      scheduleResultDelivery(resultText, label, true, latestAttachments);
+      scheduleResultDelivery(resultText, label, true, latestAttachments, binding);
       return;
     }
     const el = latestFormattedResult ? insertTextIntoWebLlmComposer(latestFormattedResult) : findWebLlmComposer();
@@ -799,12 +809,14 @@ function scheduleResultDelivery(resultText, label, autoSubmit, attachments = [])
     }
     latestAttachments = [];
     setTimeout(() => {
-      clickSendButtonWithRetry(el);
+      if(!matchesConversationBinding(binding)|| (el&&!el.isConnected))return;
+      clickSendButtonWithRetry(el,0,binding);
       hudStatusEl.textContent = attached ? 'Sent result + attachment(s) — waiting for AI...' : 'Sent result — waiting for AI...';
       setTimeout(() => {
+        if(!matchesConversationBinding(binding))return;
         const cur = findWebLlmComposer();
         if (cur && readComposerText(cur).includes('<agybridge-')) {
-          clickSendButtonWithRetry(cur, 0);
+          clickSendButtonWithRetry(cur, 0, binding);
         }
       }, 650);
     }, attached ? 650 : 120);
@@ -813,6 +825,28 @@ function scheduleResultDelivery(resultText, label, autoSubmit, attachments = [])
 
 try {
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg.type === 'GET_CONVERSATION_BINDING') {
+      if (_sender.id !== chrome.runtime.id) return false;
+      sendResponse({ok:true,binding:currentConversationBinding()});
+      return false;
+    }
+    if (msg.type === 'MANUAL_SCAN') {
+      if (_sender.id !== chrome.runtime.id || _sender.url !== chrome.runtime.getURL('popup.html')) {
+        sendResponse({ok:false,error:'Invalid scan origin'});
+        return false;
+      }
+      if (msg.expectedUrl !== location.href) {
+        sendResponse({ok:false,error:'Conversation changed; reopen the popup'});
+        return false;
+      }
+      if (scanInFlight) {
+        sendResponse({ok:false,error:'A tool request is already running'});
+        return false;
+      }
+      scanDocumentForEnvelopes(msg.forceLatest === true);
+      sendResponse({ok:true});
+      return true;
+    }
     if (msg.type === 'PUBLIC_SETTINGS_UPDATED' && msg.publicSettings) {
       publicSettings = { ...publicSettings, ...msg.publicSettings };
       updateAutonomyBadge();
@@ -828,11 +862,12 @@ try {
       return true;
     }
     if (msg.type === 'DELIVER_RESULT' && (msg.formatted || msg.attachments?.length)) {
+      if (_sender.id !== chrome.runtime.id || !matchesConversationBinding(msg.binding)) {sendResponse({ok:false,error:'Conversation binding changed'});return false;}
       scheduleResultDelivery(
         msg.formatted || '',
         msg.label || ('Ran ' + (msg.toolName || 'tool')),
         msg.autoSubmit !== false,
-        msg.attachments || []
+        msg.attachments || [], msg.binding
       );
       sendResponse({ ok: true });
       return true;
@@ -845,6 +880,8 @@ try {
 function scanDocumentForEnvelopes(manualTrigger = false) {
   if (location.href !== lastKnownUrl) {
     lastKnownUrl = location.href;
+    latestFormattedResult="";latestAttachments=[];latestResultBinding=null;
+    if(pendingSubmitTimer){clearTimeout(pendingSubmitTimer);pendingSubmitTimer=null;}
     autoTurnCount = 0;
     pendingStabilitySig = '';
     pendingStabilityCount = 0;
@@ -928,9 +965,11 @@ function scanDocumentForEnvelopes(manualTrigger = false) {
   hudStatusEl.textContent = 'Running ' + freshEnvelopes.map((e) => e.name).join(', ') + '...';
 
   try {
+    const originatingConversation=currentConversationBinding();
     chrome.runtime.sendMessage(
-      { type: 'ENVELOPES_BATCH', envelopes: freshEnvelopes, forceLatest: manualTrigger },
+      { type: 'ENVELOPES_BATCH', envelopes: freshEnvelopes, forceLatest: manualTrigger, binding:originatingConversation },
       (res) => {
+        if (!matchesConversationBinding(originatingConversation)) {scanInFlight=false;return;}
         if (chrome.runtime.lastError || !res) {
           scanInFlight = false;
           hudDotEl.className = 'dot wait';
@@ -938,7 +977,7 @@ function scanDocumentForEnvelopes(manualTrigger = false) {
           return;
         }
         if (res.deliveredInline && (res.formatted || res.attachments?.length)) {
-          scheduleResultDelivery(res.formatted, res.label || ('Ran ' + freshEnvelopes.length + ' tool(s)'), res.autoSubmit !== false, res.attachments || []);
+          scheduleResultDelivery(res.formatted, res.label || ('Ran ' + freshEnvelopes.length + ' tool(s)'), res.autoSubmit !== false, res.attachments || [], originatingConversation);
           return;
         }
         if (res.queued > 0) {

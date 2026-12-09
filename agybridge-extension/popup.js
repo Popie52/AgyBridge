@@ -495,31 +495,16 @@ document.getElementById('audit-panel').addEventListener('toggle', (e) => {
 
 async function runTabScan(forceLatest = false) {
   const fb = document.getElementById('scan-feedback');
-  fb.textContent = forceLatest ? 'Re-running latest tool call on active tab...' : 'Scanning active chat tab...';
+  fb.textContent = 'Requesting scan of the selected conversation...';
   try {
-    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    const tabId = tabs?.[0]?.id;
-    if (!tabId) { fb.textContent = 'No active tab found.'; return; }
-    const results = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: scanActiveTabInPage,
-      args: [KNOWN_TOOLS],
-    });
-    const envelopes = results?.[0]?.result || [];
-    if (envelopes.length === 0) {
-      fb.textContent = 'No assistant agybridge-mcp tool calls found on this page yet.';
-      return;
-    }
-    chrome.runtime.sendMessage({ type: 'ENVELOPES_BATCH', envelopes, forceLatest, sourceTabId: tabId }, (resp) => {
-      if (resp?.errors?.length) {
-        fb.textContent = 'Error: ' + resp.errors.join('; ');
-      } else if (resp?.accepted) {
-        fb.textContent = 'Dispatched ' + envelopes.length + ' call(s) to daemon — watch chat HUD for live result.';
-      }
-      setTimeout(render, 500);
-    });
-  } catch (err) {
-    fb.textContent = 'Scan error: ' + err.message;
+    const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+    if (!tab || !Number.isInteger(tab.id) || !tab.url) throw new Error('No active conversation tab');
+    const response = await chrome.tabs.sendMessage(tab.id,{type:'MANUAL_SCAN',expectedUrl:tab.url,forceLatest},{frameId:0});
+    if (!response?.ok) throw new Error(response?.error || 'Conversation adapter unavailable');
+    fb.textContent = 'Scan requested. Review the conversation HUD and any pending approvals.';
+    setTimeout(render,500);
+  } catch (error) {
+    fb.textContent = 'Scan error: '+error.message;
   }
 }
 
@@ -536,21 +521,8 @@ document.getElementById('mode-plan-btn').addEventListener('click', () => {
 
 document.getElementById('refresh-btn').addEventListener('click', () => render());
 
-document.getElementById('insert-result-btn').addEventListener('click', async () => {
-  const txt = document.getElementById('last-result').textContent || '';
-  const fb = document.getElementById('scan-feedback');
-  try {
-    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    const tabId = tabs?.[0]?.id;
-    const res = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: injectResultIntoActivePage,
-      args: [txt],
-    });
-    fb.textContent = res?.[0]?.result ? 'Inserted result straight into your chat box!' : 'Could not detect input box — click Copy Result instead.';
-  } catch (err) {
-    fb.textContent = 'Insert error: ' + err.message;
-  }
+document.getElementById('insert-result-btn').addEventListener('click', () => {
+  document.getElementById('scan-feedback').textContent='Use Insert & Send in the originating conversation HUD, or explicitly copy the result.';
 });
 
 document.getElementById('copy-result-btn').addEventListener('click', async () => {

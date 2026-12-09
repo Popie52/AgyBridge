@@ -10,13 +10,27 @@
 
 ## What is AgyBridge?
 
-AgyBridge is a local-first infrastructure project designed to connect browser-based AI assistants with developer environments, local tools and persistent execution sessions.
+AgyBridge connects browser-based AI assistants to local developer tools. Its complete Node.js runtime exposes 52 tools covering filesystem operations, terminal execution, project inspection, code editing, Git, databases, browser operations, workspace management and artifact delivery.
 
-The project is evolving from a JavaScript desktop bridge into a Rust-based runtime focused on reliable execution, explicit authorization, session isolation and durable results.
+## Full AgyBridge installation
 
-> **Development preview:** The Rust runtime now includes a Chrome Native Messaging connector (v0.1.4), durable pure-tool execution and authenticated loopback HTTP. The legacy 52-tool Node.js bridge remains available. The Rust connector is an experimental preview, not yet a replacement for the legacy bridge.
+Use the complete desktop runtime in `agybridge-daemon` with `agybridge-extension` for Chrome or `agybridge-extension-firefox` for Firefox.
 
-## Architecture
+### Quick installation
+
+1. Install Node.js 22 or newer.
+2. Start the desktop runtime using the platform startup script in `agybridge-daemon`.
+3. In Chrome, open `chrome://extensions`, enable Developer mode and load the unpacked `agybridge-extension` directory. Firefox users should load `agybridge-extension-firefox`.
+4. Configure the local connection in the extension popup and select your intended workspace.
+5. Initialize the AI conversation and review tool requests.
+
+See the [full installation guide](docs/legacy/README.md) for additional dependencies and configuration.
+
+New installations default to explicit approval. Existing installations may retain their settings.
+
+The experimental Rust connector in `extensions/chrome` is not a replacement for the complete extension and currently exposes only two demonstration tools.
+
+## Rust backend development
 
 ```mermaid
 flowchart LR
@@ -31,7 +45,7 @@ flowchart LR
 
 The Rust library includes persistent sessions, versioned workspace associations, request fingerprints, binding-scoped event replay and atomic pure-tool result publication. Native Messaging supports SQLite-backed pure-tool execution. The separate HTTP service exposes pure tools without persistent session routing. Chrome launches the registered native host automatically; the new connector does not require an HTTP server.
 
-## Quick start
+## Build the Rust backend
 
 Clone the repository using your authorized GitHub account. Install stable Rust, Cargo, a platform C compiler and Python 3.
 
@@ -73,11 +87,11 @@ See [Chrome connector installation and troubleshooting](docs/chrome-preview.md) 
 |---|---|
 | `crates/agybridge-core` | Rust protocol, identity, lifecycle and persistent storage |
 | `crates/agybridge-daemon` | Rust executable and loopback HTTP service |
-| `agybridge-daemon` | Historical Node.js desktop bridge |
+| `agybridge-daemon` | Complete 52-tool desktop runtime |
 | `extensions/chrome` | New Rust-backed Chrome connector |
 | `scripts/register-native-host.py` | Linux native host registration utility |
-| `agybridge-extension` | Legacy Chrome connector |
-| `agybridge-extension-firefox` | Historical Firefox connector |
+| `agybridge-extension` | Complete Chrome connector |
+| `agybridge-extension-firefox` | Complete Firefox connector |
 | `docs/architecture` | Design drafts and implementation contracts |
 | `assets/brand` | Product identity and reusable graphics |
 

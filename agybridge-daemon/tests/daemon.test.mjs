@@ -76,7 +76,7 @@ test('Extension and daemon syntax, manifests, and parity checks', () => {
   for (const extDir of ['agybridge-extension', 'agybridge-extension-firefox']) {
     const dirPath = path.join(PACK_ROOT, extDir);
     const manifest = JSON.parse(fs.readFileSync(path.join(dirPath, 'manifest.json'), 'utf8'));
-    assert.equal(manifest.version, '3.1.0');
+    assert.equal(manifest.version, '3.1.1');
     for (const f of sharedFiles) {
       execFileSync(process.execPath, ['--check', path.join(dirPath, f)], { stdio: 'pipe' });
     }
@@ -345,6 +345,7 @@ test('AgyBridge v3.0 end-to-end 52-tool daemon suite', async (t) => {
     const sliceEnd = extSrc.indexOf('function findWebLlmComposer()');
     const helperCode = extSrc.slice(0, sliceEnd);
     const ctx = vm.createContext({
+      crypto: globalThis.crypto,
       chrome: { runtime: { sendMessage: () => {} } },
       location: { href: 'https://chatgpt.com/' },
       WeakSet,
@@ -387,6 +388,7 @@ test('AgyBridge v3.0 end-to-end 52-tool daemon suite', async (t) => {
     const pre1 = makeDomNode('PRE', jsonTxt, [code1]);
     const md1 = makeDomNode('DIV', jsonTxt, [pre1]);
     const domCtx = vm.createContext({
+      crypto: globalThis.crypto,
       chrome: { runtime: { sendMessage: () => {} } },
       location: { href: 'https://chatgpt.com/' },
       WeakSet,
