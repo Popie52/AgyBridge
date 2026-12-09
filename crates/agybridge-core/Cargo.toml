@@ -1,0 +1,6 @@
+[package]
+name = "agybridge-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

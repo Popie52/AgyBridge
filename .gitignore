@@ -25,3 +25,6 @@ coverage/
 # Editor and operating-system metadata
 .DS_Store
 .idea/
+
+# Rust build output
+/target/
