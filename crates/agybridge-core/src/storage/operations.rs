@@ -193,3 +193,276 @@ mod tests {
         assert_eq!(count, 0);
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IntentStatus {
+    pub intent: RecordedIntent,
+    pub state: crate::lifecycle::OperationState,
+    pub revision: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OperationEvent {
+    pub sequence: i64,
+    pub operation: OperationId,
+    pub event_type: String,
+    pub created_at: i64,
+}
+
+fn decode_operation_state(state: &str) -> Result<crate::lifecycle::OperationState, StorageError> {
+    use crate::lifecycle::OperationState::*;
+    Ok(match state {
+        "received" => Received,
+        "validated" => Validated,
+        "authorized" => Authorized,
+        "awaiting_approval" => AwaitingApproval,
+        "accepted" => Accepted,
+        "queued" => Queued,
+        "preparing" => Preparing,
+        "running" => Running,
+        "verifying" => Verifying,
+        "cancellation_requested" => CancellationRequested,
+        "reconciliation_required" => ReconciliationRequired,
+        "succeeded" => Succeeded,
+        "failed" => Failed,
+        "cancelled" => Cancelled,
+        "timed_out" => TimedOut,
+        "interrupted" => Interrupted,
+        _ => return Err(StorageError::InvalidData("operation state")),
+    })
+}
+
+impl Database {
+    pub fn intent_status(
+        &self,
+        owner: OwnerScope,
+        session: SessionId,
+        id: OperationId,
+    ) -> Result<Option<IntentStatus>, StorageError> {
+        let row = self.connection.query_row("SELECT workspace_revision,state,revision FROM operations WHERE id=? AND session_id=? AND installation_id=? AND principal_id=?", params![id.as_bytes().as_slice(),session.as_bytes().as_slice(),owner.installation.as_bytes().as_slice(),owner.principal.as_bytes().as_slice()], |r| Ok((r.get::<_,Option<i64>>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?))).optional()?;
+        row.map(|(workspace_revision, state, revision)| {
+            Ok(IntentStatus {
+                intent: RecordedIntent {
+                    id,
+                    session,
+                    workspace_revision,
+                },
+                state: decode_operation_state(&state)?,
+                revision,
+            })
+        })
+        .transpose()
+    }
+
+    // Internal validation-state persistence only. This cannot authorize or accept work.
+    pub fn persist_intent_validation(
+        &mut self,
+        owner: OwnerScope,
+        session: SessionId,
+        id: OperationId,
+        expected_revision: i64,
+        valid: bool,
+    ) -> Result<IntentStatus, StorageError> {
+        use crate::lifecycle::OperationState::*;
+        let current = self
+            .intent_status(owner, session, id)?
+            .ok_or(StorageError::NotFound)?;
+        if current.revision != expected_revision {
+            return Err(StorageError::Conflict);
+        }
+        if current.state != Received {
+            return Err(StorageError::InvalidTransition);
+        }
+        let next = if valid { Validated } else { Failed };
+        current
+            .state
+            .transition(next)
+            .map_err(|_| StorageError::InvalidTransition)?;
+        let revision = expected_revision
+            .checked_add(1)
+            .ok_or(StorageError::InvalidData("operation revision overflow"))?;
+        let (state, event) = if valid {
+            ("validated", "operation.validated")
+        } else {
+            ("failed", "operation.validation_failed")
+        };
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed=tx.execute("UPDATE operations SET state=?,revision=? WHERE id=? AND session_id=? AND installation_id=? AND principal_id=? AND revision=? AND state='received'",params![state,revision,id.as_bytes().as_slice(),session.as_bytes().as_slice(),owner.installation.as_bytes().as_slice(),owner.principal.as_bytes().as_slice(),expected_revision])?;
+        if changed != 1 {
+            return Err(StorageError::Conflict);
+        }
+        tx.execute("INSERT INTO operation_events(session_id,operation_id,event_type,created_at) VALUES (?,?,?,unixepoch()*1000)",params![session.as_bytes().as_slice(),id.as_bytes().as_slice(),event])?;
+        tx.commit()?;
+        Ok(IntentStatus {
+            state: next,
+            revision,
+            ..current
+        })
+    }
+
+    // Internal replay primitive. Transport must authenticate and authorize the subscriber.
+    pub fn replay_operation_events(
+        &self,
+        owner: OwnerScope,
+        session: SessionId,
+        after: i64,
+        limit: u32,
+    ) -> Result<Vec<OperationEvent>, StorageError> {
+        if after < 0 || !(1..=500).contains(&limit) {
+            return Err(StorageError::InvalidData("event pagination"));
+        }
+        let mut stmt=self.connection.prepare("SELECT e.sequence,e.operation_id,e.event_type,e.created_at FROM operation_events e JOIN operations o ON o.id=e.operation_id AND o.session_id=e.session_id WHERE e.session_id=? AND o.installation_id=? AND o.principal_id=? AND e.sequence>? ORDER BY e.sequence LIMIT ?")?;
+        let rows = stmt.query_map(
+            params![
+                session.as_bytes().as_slice(),
+                owner.installation.as_bytes().as_slice(),
+                owner.principal.as_bytes().as_slice(),
+                after,
+                limit
+            ],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            },
+        )?;
+        let mut events = Vec::new();
+        for row in rows {
+            let (sequence, raw, event_type, created_at) = row?;
+            let bytes: [u8; 16] = raw
+                .try_into()
+                .map_err(|_| StorageError::InvalidData("operation identifier"))?;
+            let operation = OperationId::from_bytes(bytes)
+                .ok_or(StorageError::InvalidData("operation identifier"))?;
+            events.push(OperationEvent {
+                sequence,
+                operation,
+                event_type,
+                created_at,
+            });
+        }
+        Ok(events)
+    }
+}
+
+#[cfg(test)]
+mod transition_tests {
+    use super::*;
+    use crate::lifecycle::OperationState;
+    use crate::session::SessionState;
+    use crate::storage::conversations::ConversationKey;
+
+    fn setup() -> (tempfile::TempDir, Database, OwnerScope, RecordedIntent) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Database::open(dir.path().join("state.sqlite")).unwrap();
+        let owner = db.provision_owner().unwrap();
+        let s = db.create_session(owner).unwrap();
+        db.transition_session(owner, s.id, 0, SessionState::Active)
+            .unwrap();
+        let b = db
+            .bind_conversation(
+                owner,
+                s.id,
+                &ConversationKey {
+                    provider: "test-provider".into(),
+                    account_scope: "test-account".into(),
+                    locator: "test-conversation".into(),
+                },
+            )
+            .unwrap();
+        let intent = db.record_intent(owner, b, "request-1", [1; 32]).unwrap();
+        (dir, db, owner, intent)
+    }
+    #[test]
+    fn validation_state_and_events_survive_reopen() {
+        let (d, mut db, owner, a) = setup();
+        let state = db
+            .persist_intent_validation(owner, a.session, a.id, 0, true)
+            .unwrap();
+        assert_eq!(state.state, OperationState::Validated);
+        drop(db);
+        let db = Database::open(d.path().join("state.sqlite")).unwrap();
+        assert_eq!(
+            db.intent_status(owner, a.session, a.id).unwrap(),
+            Some(state)
+        );
+        assert_eq!(
+            db.replay_operation_events(owner, a.session, 0, 10)
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+    #[test]
+    fn stale_and_repeated_transitions_rejected() {
+        let (_d, mut db, owner, a) = setup();
+        db.persist_intent_validation(owner, a.session, a.id, 0, true)
+            .unwrap();
+        assert!(matches!(
+            db.persist_intent_validation(owner, a.session, a.id, 0, true),
+            Err(StorageError::Conflict)
+        ));
+        assert!(matches!(
+            db.persist_intent_validation(owner, a.session, a.id, 1, true),
+            Err(StorageError::InvalidTransition)
+        ));
+    }
+    #[test]
+    fn failed_validation_is_terminal() {
+        let (_d, mut db, owner, a) = setup();
+        let state = db
+            .persist_intent_validation(owner, a.session, a.id, 0, false)
+            .unwrap();
+        assert_eq!(state.state, OperationState::Failed);
+        assert!(
+            db.persist_intent_validation(owner, a.session, a.id, 1, true)
+                .is_err()
+        );
+    }
+    #[test]
+    fn event_failure_rolls_back_transition() {
+        let (_d, mut db, owner, a) = setup();
+        db.connection.execute_batch("CREATE TEMP TRIGGER reject_transition_event BEFORE INSERT ON operation_events BEGIN SELECT RAISE(ABORT,'synthetic failure'); END;").unwrap();
+        assert!(
+            db.persist_intent_validation(owner, a.session, a.id, 0, true)
+                .is_err()
+        );
+        let status = db.intent_status(owner, a.session, a.id).unwrap().unwrap();
+        assert_eq!(status.state, OperationState::Received);
+        assert_eq!(status.revision, 0);
+    }
+    #[test]
+    fn event_replay_is_scoped_and_paginated() {
+        let (_d, mut db, owner, a) = setup();
+        db.persist_intent_validation(owner, a.session, a.id, 0, true)
+            .unwrap();
+        let other = db.provision_owner().unwrap();
+        assert!(
+            db.replay_operation_events(other, a.session, 0, 10)
+                .unwrap()
+                .is_empty()
+        );
+        let sibling = db.create_session(owner).unwrap();
+        assert!(
+            db.replay_operation_events(owner, sibling.id, 0, 10)
+                .unwrap()
+                .is_empty()
+        );
+        let first = db.replay_operation_events(owner, a.session, 0, 1).unwrap();
+        let second = db
+            .replay_operation_events(owner, a.session, first[0].sequence, 1)
+            .unwrap();
+        assert_eq!(first[0].event_type, "operation.received");
+        assert_eq!(second[0].event_type, "operation.validated");
+        assert!(second[0].sequence > first[0].sequence);
+        assert!(
+            db.replay_operation_events(owner, a.session, 0, 501)
+                .is_err()
+        );
+    }
+}
