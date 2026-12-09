@@ -1,3 +1,5 @@
+> **Rust vNext development preview:** See [DEVELOPING.md](DEVELOPING.md) for portable builds and testing. The Rust daemon is experimental and is not yet a replacement for the historical desktop bridge.
+
 # AgyBridge MCP v3.0 — Complete Production Multimodal Local Desktop Pack
 
 Includes:

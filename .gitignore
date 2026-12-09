@@ -28,3 +28,14 @@ coverage/
 
 # Rust build output
 /target/
+
+# Private local configuration and generated state
+*.local
+*.key
+*.pem
+*.p12
+*.pfx
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
