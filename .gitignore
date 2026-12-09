@@ -1,0 +1,27 @@
+# Dependencies and generated builds
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Local runtime state
+/agybridge-daemon/.agybridge-workspaces.json
+/agybridge-daemon/agybridge-audit.jsonl
+/.agybridge/
+/runtime-data/
+/test-data/
+
+# Database files and journals
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Temporary output
+*.log
+*.tmp
+.cache/
+
+# Editor and operating-system metadata
+.DS_Store
+.idea/
