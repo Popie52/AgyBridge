@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>AgyBridge MCP v3.1 Control</title>
+  <title>AgyBridge Control Center</title>
   <style>
     body { width: 455px; margin: 0; padding: 14px; font-family: system-ui, -apple-system, sans-serif; background: #020617; color: #f1f5f9; }
     h1 { font-size: 14px; margin: 0 0 6px; display:flex; align-items:center; justify-content:space-between; }
@@ -32,9 +32,34 @@
     summary { font-size: 11.5px; font-weight: 600; cursor: pointer; color: #cbd5e1; }
     .cp-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; padding: 4px 0; border-bottom: 1px solid #1e293b; }
     .thumb { max-width: 100%; max-height: 130px; border-radius: 6px; border: 1px solid #334155; margin-top: 6px; display: block; }
+
+    :root { color-scheme: dark; --brand-bg: #090e17; --brand-panel: #111b2c; --brand-border: #29364b; --brand-indigo: #818cf8; --brand-cyan: #22d3ee; }
+    body { background: var(--brand-bg); color: #f8fafc; padding: 18px; font-size: 12px; }
+    .brand-header { display:flex; align-items:center; gap:12px; padding:0 0 16px; margin-bottom:14px; border-bottom:1px solid var(--brand-border); }
+    .brand-header img { width:44px; height:44px; }
+    .brand-name { font-size:21px; font-weight:750; letter-spacing:-.7px; }
+    .brand-tagline { font-size:11px; color:#94a3b8; margin-top:3px; }
+    .brand-edition { margin-left:auto; font-size:10px; color:#a5b4fc; border:1px solid #414b77; border-radius:5px; padding:5px 7px; }
+    h1 { font-size:14px; margin-bottom:12px; }
+    h2 { font-size:12px; margin-top:18px; margin-bottom:9px; }
+    .status, .card, .toggles, details { background:var(--brand-panel); border-color:var(--brand-border); border-radius:10px; padding:12px; }
+    .primary { background:var(--brand-indigo); color:#090e17; }
+    .pill { background:var(--brand-cyan); color:#090e17; }
+    button { border-radius:7px; min-height:30px; transition:filter .15s ease; }
+    button:hover:not(:disabled) { filter:brightness(1.12); }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline:2px solid var(--brand-cyan); outline-offset:2px; }
+    input[type="text"], input[type="password"], select { border-radius:7px; padding:8px 10px; }
+    .brand-footer { border-top:1px solid var(--brand-border); margin-top:16px; padding-top:12px; display:flex; justify-content:space-between; color:#94a3b8; font-size:10px; }
+    .brand-footer a { color:#a5b4fc; text-decoration:none; }
+    @media (prefers-reduced-motion: reduce) { button { transition:none; } }
   </style>
 </head>
 <body>
+  <div class="brand-header">
+    <img src="icons/icon-128.png" alt="">
+    <div><div class="brand-name">AgyBridge</div><div class="brand-tagline">Your AI. Your machine.</div></div>
+    <span class="brand-edition">Legacy v3.1</span>
+  </div>
   <h1>
     <span>AgyBridge MCP Control</span>
     <span class="pill">v3.1</span>
@@ -141,5 +166,6 @@
     </div>
   </details>
   <script src="popup.js"></script>
+  <footer class="brand-footer"><span>AgyBridge · Local AI infrastructure</span><a href="https://github.com/Popie52/AgyBridge" target="_blank" rel="noopener noreferrer">GitHub</a></footer>
 </body>
 </html>

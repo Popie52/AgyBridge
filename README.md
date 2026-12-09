@@ -1,53 +1,91 @@
-> **Rust vNext development preview:** See [DEVELOPING.md](DEVELOPING.md) for portable builds and testing. The Rust daemon is experimental and is not yet a replacement for the historical desktop bridge.
+<p align="center">
+  <img src="assets/brand/banner.svg" alt="AgyBridge — Your AI. Your machine." width="100%">
+</p>
+<p align="center">
+  <a href="https://github.com/Popie52/AgyBridge/actions/workflows/rust-ci.yml"><img alt="Rust CI" src="https://github.com/Popie52/AgyBridge/actions/workflows/rust-ci.yml/badge.svg"></a>
+  <img alt="Status: development preview" src="https://img.shields.io/badge/status-development_preview-818cf8">
+  <img alt="Architecture: local first" src="https://img.shields.io/badge/architecture-local--first-0891b2">
+</p>
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#architecture">Architecture</a> · <a href="#development-status">Roadmap</a> · <a href="DEVELOPING.md">Development</a></p>
 
-# AgyBridge MCP v3.0 — Complete Production Multimodal Local Desktop Pack
+## What is AgyBridge?
 
-Includes:
-- **52-tool Production Local MCP Daemon** (`agybridge-daemon/agybridge-mcp-daemon.mjs`) with Streamable HTTP (`2026-07-28`) + `--stdio` mode, dynamic runtime catalog (`/tools`), live **Workspace Root Switcher** (`/workspace/switch` & `workspace_switch`), **Unified Diff `apply_patch`**, real `.git` **`git_repo`**, **`project_tree`**, workspace-wide **`find_symbol`**, **`local_http_request`** API tester, **`sqlite_query`**, **`extract_document`** (`.ipynb`/`.pdf`/`.docx`/`.xlsx`), **`inspect_media`** (`ffprobe`/headers), approval-gated **`desktop_capture`**, **`clipboard_rw`**, **`open_in_desktop`**, **`attach_file_to_chat`**, **`audit_and_metrics`**, enhanced Chrome CDP automation (`browser_navigate` viewports, `browser_act` `select`/`hover`/`scroll`/`wait_for`, full-page/element `browser_screenshot` with auto-attach), multi-language symbol outlines, `PostToolUse` syntax diagnostics, full `mcp-policy.json` compound-shell enforcement, real shadow-git checkpoints, background process manager, Output Budgeter + Artifact Store, and append-only SHA-256 JSONL audit log.
-- **Firefox MV3 & Chrome MV3 Multimodal Autopilot Extensions** (`agybridge-extension-firefox/` & `agybridge-extension/`) with permanently pinned Chrome Extension ID (`bgdepldclbcpphjbdibnbpkmkompchja`), dynamic daemon tool-catalog sync, **ChatGPT, Claude, AI Studio, Gemini, DeepSeek, Grok, Perplexity & Qwen** support, **native file/screenshot attachment into chat composers**, bulk **Approve All**, live Workspace Switcher, Background Process monitor & Kill, Audit Log viewer, interactive `ask_user` prompts, and checkpoint rewind UI.
+AgyBridge is a local-first infrastructure project designed to connect browser-based AI assistants with developer environments, local tools and persistent execution sessions.
 
-## Quick Start (2 Minutes)
+The project is evolving from a JavaScript desktop bridge into a Rust-based runtime focused on reliable execution, explicit authorization, session isolation and durable results.
 
-### 1. Load the Extension
-- **Firefox**: Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select `agybridge-extension-firefox/manifest.json`.
-- **Chrome**: Open `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select `agybridge-extension/` (or click Reload if already loaded).
-- Click the **AgyBridge** toolbar icon and copy the **Extension Origin** (`moz-extension://...` or `chrome-extension://...`).
+> **Development preview:** The Rust runtime currently supports bounded pure-tool execution and authenticated loopback HTTP. The existing browser extensions and 52-tool Node.js implementation remain historical components. The Rust runtime is not yet a drop-in replacement.
 
-### 2. Start the Local Daemon (One Command)
-**macOS / Linux:**
+## Architecture
+
+```mermaid
+flowchart LR
+    A[AI assistant] --> B[Browser extension]
+    B -. Planned integration .-> C[Rust daemon]
+    C --> D[Strict protocol and validation]
+    D --> E[Persistent operation ledger]
+    E --> F[SQLite result outbox]
+    D --> G[Pure tool registry]
+    G -. Future secure runtime .-> H[Local developer tools]
+```
+
+The Rust library includes persistent sessions, versioned workspace associations, request fingerprints, binding-scoped event replay and atomic pure-tool result publication. The current HTTP service exposes pure tools without persistent session routing.
+
+## Quick start
+
+Clone the repository using your authorized GitHub account. Install stable Rust, Cargo, a platform C compiler and Python 3.
+
 ```bash
-cd agybridge-daemon
-bash start-mac-linux.sh
-```
-*(Saves your project folder & Extension Origin to `.agybridge.env` with `chmod 600`, and starts the 52-tool daemon on `http://127.0.0.1:3100/mcp`.)*
-
-**Windows (PowerShell):**
-```powershell
-cd agybridge-daemon
-powershell -ExecutionPolicy Bypass -File .\start-windows.ps1
+cargo build --release -p agybridge-daemon --locked
+cargo test --workspace --locked
+python scripts/smoke-test.py
 ```
 
-### 3. Connect Your Web LLM Tab (Multimodal Autopilot)
-1. Open ChatGPT, Claude, AI Studio, Gemini, DeepSeek, Grok, Perplexity, or Qwen and click **Init Chat** on the bottom-right v3.0 AgyBridge bar (then press Enter).
-2. Ask the AI to map your repo (`project_tree` / `find_symbol`), apply patches (`apply_patch`), query SQLite (`sqlite_query`), test local servers (`local_http_request`), or inspect UI renders (`browser_screenshot` with `attach_to_chat: true` to paste the PNG directly back into chat!).
-3. Switch projects anytime without restarting the daemon using **Workspace Root Switcher** in the extension popup.
+On systems where Python 3 is named `python3`, use that command instead. Bundled SQLite removes the need for a separately installed SQLite development library.
 
-### Optional: Run Automated Tests
-```bash
-cd agybridge-daemon
-node --test tests/daemon.test.mjs
-```
+See [DEVELOPING.md](DEVELOPING.md) for HTTP mode and platform requirements.
 
-### Optional: Direct Native Client Mode (`--stdio`)
-For Claude Desktop, Claude Code, Gemini CLI, or Cursor (no browser extension needed):
-```json
-{
-  "mcpServers": {
-    "agybridge": {
-      "command": "node",
-      "args": ["/ABSOLUTE/PATH/TO/agybridge-daemon/agybridge-mcp-daemon.mjs", "--stdio"],
-      "env": { "MCP_WORKSPACE": "/Users/dev/projects/local-desktop-service" }
-    }
-  }
-}
-```
+## Development status
+
+| Capability | Status |
+|---|---|
+| Rust core and strict protocol | Implemented |
+| Persistent session and operation storage | Implemented |
+| Atomic pure-tool results and delivery records | Implemented |
+| Authenticated loopback HTTP | Implemented; pure tools only |
+| Linux, Windows and macOS CI | Configured; cross-platform results pending verification |
+| Persistent HTTP session routing | In development |
+| Rust browser integration | Planned |
+| Secure external tool execution | Planned |
+| Context and memory engine | Planned |
+| Multimodal and agent orchestration | Planned |
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `crates/agybridge-core` | Rust protocol, identity, lifecycle and persistent storage |
+| `crates/agybridge-daemon` | Rust executable and loopback HTTP service |
+| `agybridge-daemon` | Historical Node.js desktop bridge |
+| `agybridge-extension` | Historical Chrome connector |
+| `agybridge-extension-firefox` | Historical Firefox connector |
+| `docs/architecture` | Design drafts and implementation contracts |
+| `assets/brand` | Product identity and reusable graphics |
+
+## Security and limitations
+
+Keep the experimental server restricted to localhost. The legacy runtime is not a security-reviewed fallback. Do not expose either runtime to untrusted networks. Privileged execution, browser enrollment, delivery reconciliation and comprehensive security review remain unfinished.
+
+## Documentation
+
+- [Development guide](DEVELOPING.md)
+- [Architecture documents](docs/architecture)
+- [Historical setup documentation](docs/legacy/README.md)
+- [Brand guidelines](assets/brand/BRAND.md)
+
+## License
+
+A distribution license has not yet been selected.
+
+---
+<p align="center"><strong>Your AI. Your machine.</strong></p>

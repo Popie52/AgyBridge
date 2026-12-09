@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "AgyBridge Local MCP Connector",
+  "name": "AgyBridge — Local AI Bridge",
   "version": "3.1.0",
-  "description": "Production MV3 Full-Auto Multimodal bridge connecting Web LLM tabs (ChatGPT, Claude, AI Studio, Gemini, DeepSeek, Grok, Perplexity, Qwen) to your local 52-tool MCP daemon.",
+  "description": "Connect AI assistants to your local developer environment. Legacy desktop bridge connector.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqhcuMN2zh0+eK3yyR+8FX6QrAOAGT4DtIHWvEbDX35R7DyTPHPlh0obVfXd6heGjINkBuFFXNMQhTQu5q1YZWh+4j9O85iQPOpbKC2GidUvOuA+UQcpWVCoHi2zT6vXBwCjltbntHldWzDpEEXrlWYCDe1UY5CgxVwSNnOyZA69H5uftW/2wACFALe5OkFq39F7G6kKDO83/0XjtgYEHZPo8za7pT3L06ltYuC3/XG00OOlMDsu62tZp1wF5qjzOKB6aLCf6VWmlGoH8QFivk/nCtIHNgpHBB49DRmgy9n8l8NbdmMDbsJb8eYN+RbShScrFQSkcFAHkg/NNF84CFwIDAQAB",
   "permissions": [
     "storage",
@@ -30,7 +30,13 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "AgyBridge MCP v3.0 Control & Approvals"
+    "default_title": "AgyBridge Control Center",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   },
   "content_scripts": [
     {
@@ -50,5 +56,11 @@
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
 }

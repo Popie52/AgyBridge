@@ -91,7 +91,12 @@ pub async fn serve(port: u16) -> Result<(), Box<dyn std::error::Error>> {
         ))
         .with_state(state);
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
-    eprintln!("AgyBridge pure alpha listening on 127.0.0.1:{port}");
+    eprintln!(
+        "AgyBridge v{} | Your AI. Your machine.",
+        env!("CARGO_PKG_VERSION")
+    );
+    eprintln!("Development preview | Pure tools only");
+    eprintln!("Listening on http://127.0.0.1:{port}");
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

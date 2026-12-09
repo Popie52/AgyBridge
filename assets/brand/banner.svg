@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="AgyBridge — Your AI. Your machine.">
+<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#273247" stroke-width="1" opacity=".4"/></pattern><linearGradient id="bg"><stop stop-color="#090E17"/><stop offset="1" stop-color="#111B2C"/></linearGradient></defs>
+<rect width="1280" height="400" rx="24" fill="url(#bg)"/><rect width="1280" height="400" rx="24" fill="url(#grid)"/>
+<g transform="translate(76 76) scale(1.35)"><rect width="128" height="128" rx="28" fill="#151F30"/><path d="M22 96 54 28h20l32 68H87L64 46 41 96Z" fill="#818CF8"/><path d="M29 76h70" stroke="#22D3EE" stroke-width="8" stroke-linecap="round"/><circle cx="29" cy="76" r="5" fill="#E0FAFF"/><circle cx="99" cy="76" r="5" fill="#E0FAFF"/></g>
+<g font-family="Arial,Helvetica,sans-serif"><text x="296" y="141" font-size="76" font-weight="700" letter-spacing="-3" fill="#F8FAFC">AgyBridge</text><text x="300" y="201" font-size="32" font-weight="600" fill="#A5B4FC">Your AI. Your machine.</text><text x="300" y="249" font-size="20" fill="#94A3B8">Local-first infrastructure for AI and developer environments.</text><text x="80" y="350" font-size="15" letter-spacing="3" fill="#22D3EE">CONNECT / EXECUTE / PERSIST</text><text x="1200" y="350" font-size="15" text-anchor="end" fill="#94A3B8">RUST DEVELOPMENT PREVIEW</text></g>
+<path d="M80 310H1200" stroke="#334155"/>
+</svg>

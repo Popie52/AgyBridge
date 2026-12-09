@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="AgyBridge logo">
+<rect x="0" y="0" width="128" height="128" rx="28" fill="#090E17"/>
+<path d="M22 96 54 28h20l32 68H87L64 46 41 96Z" fill="#818CF8"/>
+<path d="M29 76h70" stroke="#22D3EE" stroke-width="8" stroke-linecap="round"/>
+<circle cx="29" cy="76" r="5" fill="#E0FAFF"/><circle cx="99" cy="76" r="5" fill="#E0FAFF"/>
+</svg>
