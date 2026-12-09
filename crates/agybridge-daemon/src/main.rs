@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod http_server;
+mod native_session;
 mod native_transport;
 
 use agybridge_core::protocol::{MAX_REQUEST_BYTES, ToolRequest};
@@ -45,8 +46,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await??;
         return Ok(());
     }
+    if args.len() == 2 && args[0] == "native-persistent-demo" {
+        let path = std::path::PathBuf::from(&args[1]);
+        tokio::task::spawn_blocking(move || -> io::Result<()> {
+            let mut session =
+                native_session::NativeSession::create(&path).map_err(io::Error::other)?;
+            native_transport::serve_frames(
+                &mut io::stdin().lock(),
+                &mut io::stdout().lock(),
+                |bytes| session.handle(bytes),
+            )
+        })
+        .await??;
+        return Ok(());
+    }
     if !args.is_empty() {
-        return Err("usage: agybridge-daemon [serve PORT | native-demo]".into());
+        return Err(
+            "usage: agybridge-daemon [serve PORT | native-demo | native-persistent-demo DATABASE]"
+                .into(),
+        );
     }
 
     let response = tokio::task::spawn_blocking(|| -> io::Result<Value> {
