@@ -44,8 +44,10 @@ impl ToolRequest {
         if bytes.len() > MAX_REQUEST_BYTES {
             return Err(ProtocolError::Oversized);
         }
-        let request: Self =
+        let raw: crate::strict_json::StrictValue =
             serde_json::from_slice(bytes).map_err(|_| ProtocolError::InvalidEncoding)?;
+        let request: Self =
+            serde_json::from_value(raw.0).map_err(|_| ProtocolError::InvalidEncoding)?;
         request.validate()?;
         Ok(request)
     }
