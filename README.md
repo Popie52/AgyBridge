@@ -14,14 +14,14 @@ AgyBridge is a local-first infrastructure project designed to connect browser-ba
 
 The project is evolving from a JavaScript desktop bridge into a Rust-based runtime focused on reliable execution, explicit authorization, session isolation and durable results.
 
-> **Development preview:** The Rust runtime currently supports bounded pure-tool execution and authenticated loopback HTTP. The existing browser extensions and 52-tool Node.js implementation remain historical components. The Rust runtime is not yet a drop-in replacement.
+> **Development preview:** The Rust runtime now includes a Chrome Native Messaging connector (v0.1.4), durable pure-tool execution and authenticated loopback HTTP. The legacy 52-tool Node.js bridge remains available. The Rust connector is an experimental preview, not yet a replacement for the legacy bridge.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     A[AI assistant] --> B[Browser extension]
-    B -. Planned integration .-> C[Rust daemon]
+    B -->|Native Messaging| C[Rust daemon]
     C --> D[Strict protocol and validation]
     D --> E[Persistent operation ledger]
     E --> F[SQLite result outbox]
@@ -29,7 +29,7 @@ flowchart LR
     G -. Future secure runtime .-> H[Local developer tools]
 ```
 
-The Rust library includes persistent sessions, versioned workspace associations, request fingerprints, binding-scoped event replay and atomic pure-tool result publication. The current HTTP service exposes pure tools without persistent session routing.
+The Rust library includes persistent sessions, versioned workspace associations, request fingerprints, binding-scoped event replay and atomic pure-tool result publication. Native Messaging supports SQLite-backed pure-tool execution. The separate HTTP service exposes pure tools without persistent session routing. Chrome launches the registered native host automatically; the new connector does not require an HTTP server.
 
 ## Quick start
 
@@ -45,6 +45,10 @@ On systems where Python 3 is named `python3`, use that command instead. Bundled 
 
 See [DEVELOPING.md](DEVELOPING.md) for HTTP mode and platform requirements.
 
+## Browser connector preview
+
+See [Chrome connector installation and troubleshooting](docs/chrome-preview.md) and [CHANGELOG.md](CHANGELOG.md).
+
 ## Development status
 
 | Capability | Status |
@@ -55,7 +59,10 @@ See [DEVELOPING.md](DEVELOPING.md) for HTTP mode and platform requirements.
 | Authenticated loopback HTTP | Implemented; pure tools only |
 | Linux, Windows and macOS CI | Configured; cross-platform results pending verification |
 | Persistent HTTP session routing | In development |
-| Rust browser integration | Planned |
+| Chrome Native Messaging transport | Implemented; launcher smoke-tested on Linux |
+| Eight AI provider configurations | Implemented; live compatibility unverified |
+| Manual approval and clipboard fallbacks | Implemented; browser testing pending |
+| Native host registration | Linux development utility |
 | Secure external tool execution | Planned |
 | Context and memory engine | Planned |
 | Multimodal and agent orchestration | Planned |
@@ -67,7 +74,9 @@ See [DEVELOPING.md](DEVELOPING.md) for HTTP mode and platform requirements.
 | `crates/agybridge-core` | Rust protocol, identity, lifecycle and persistent storage |
 | `crates/agybridge-daemon` | Rust executable and loopback HTTP service |
 | `agybridge-daemon` | Historical Node.js desktop bridge |
-| `agybridge-extension` | Historical Chrome connector |
+| `extensions/chrome` | New Rust-backed Chrome connector |
+| `scripts/register-native-host.py` | Linux native host registration utility |
+| `agybridge-extension` | Legacy Chrome connector |
 | `agybridge-extension-firefox` | Historical Firefox connector |
 | `docs/architecture` | Design drafts and implementation contracts |
 | `assets/brand` | Product identity and reusable graphics |
