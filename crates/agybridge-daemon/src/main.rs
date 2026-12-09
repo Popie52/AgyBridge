@@ -1,3 +1,6 @@
 fn main() {
-    println!("Hello, world!");
+    println!(
+        "AgyBridge vNext {} — development scaffold",
+        agybridge_core::VERSION
+    );
 }
