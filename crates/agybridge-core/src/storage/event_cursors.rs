@@ -56,8 +56,8 @@ impl Database {
             return Err(StorageError::Conflict);
         }
         let exists: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM operation_events WHERE session_id=? AND sequence=?)",
-            params![binding.session.as_bytes().as_slice(), sequence],
+            "SELECT EXISTS(SELECT 1 FROM operation_events e JOIN operations o ON o.id=e.operation_id AND o.session_id=e.session_id WHERE e.session_id=? AND e.sequence=? AND o.binding_id=? AND o.binding_revision=? AND o.installation_id=? AND o.principal_id=?)",
+            params![binding.session.as_bytes().as_slice(), sequence, binding.id.as_bytes().as_slice(), binding.revision, owner.installation.as_bytes().as_slice(), owner.principal.as_bytes().as_slice()],
             |r| r.get(0),
         )?;
         if !exists {
@@ -152,5 +152,117 @@ mod tests {
         assert!(db.acknowledge_events(other, b, 1).is_err());
         assert!(db.acknowledge_events(owner, b, 0).is_err());
         assert!(db.acknowledge_events(owner, b, i64::MAX).is_err());
+    }
+}
+
+impl Database {
+    // Binding-scoped replay for a trusted internal caller. Authentication is separate.
+    pub fn replay_binding_events(
+        &mut self,
+        owner: OwnerScope,
+        binding: BindingRecord,
+        after: i64,
+        limit: u32,
+    ) -> Result<Vec<super::operations::OperationEvent>, StorageError> {
+        use super::operations::OperationEvent;
+        use crate::identity::OperationId;
+        if after < 0 || !(1..=500).contains(&limit) {
+            return Err(StorageError::InvalidData("event pagination"));
+        }
+        let tx = self.connection.transaction()?;
+        validate_binding(&tx, owner, binding)?;
+        let events = {
+            let mut statement = tx.prepare("SELECT e.sequence,e.operation_id,e.event_type,e.created_at FROM operation_events e JOIN operations o ON o.id=e.operation_id AND o.session_id=e.session_id WHERE e.session_id=? AND o.installation_id=? AND o.principal_id=? AND o.binding_id=? AND o.binding_revision=? AND e.sequence>? ORDER BY e.sequence LIMIT ?")?;
+            let rows = statement.query_map(
+                params![
+                    binding.session.as_bytes().as_slice(),
+                    owner.installation.as_bytes().as_slice(),
+                    owner.principal.as_bytes().as_slice(),
+                    binding.id.as_bytes().as_slice(),
+                    binding.revision,
+                    after,
+                    limit
+                ],
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, Vec<u8>>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, i64>(3)?,
+                    ))
+                },
+            )?;
+            let mut events = Vec::new();
+            for row in rows {
+                let (sequence, raw, event_type, created_at) = row?;
+                let operation = OperationId::from_bytes(
+                    raw.try_into()
+                        .map_err(|_| StorageError::InvalidData("operation identifier"))?,
+                )
+                .ok_or(StorageError::InvalidData("operation identifier"))?;
+                events.push(OperationEvent {
+                    sequence,
+                    operation,
+                    event_type,
+                    created_at,
+                });
+            }
+            events
+        };
+        tx.commit()?;
+        Ok(events)
+    }
+}
+
+#[cfg(test)]
+mod binding_replay_tests {
+    use super::super::conversations::ConversationKey;
+    use super::*;
+    use crate::session::SessionState;
+    #[test]
+    fn replacement_binding_cannot_replay_or_acknowledge_old_events() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut db = Database::open(directory.path().join("binding-replay.sqlite")).unwrap();
+        let owner = db.provision_owner().unwrap();
+        let session = db.create_session(owner).unwrap();
+        db.transition_session(owner, session.id, 0, SessionState::Active)
+            .unwrap();
+        let key = |locator: &str| ConversationKey {
+            provider: "synthetic-provider".into(),
+            account_scope: "synthetic-account".into(),
+            locator: locator.into(),
+        };
+        let old = db
+            .bind_conversation(owner, session.id, &key("old"))
+            .unwrap();
+        db.record_intent(owner, old, "old-request", [1; 32])
+            .unwrap();
+        let events = db.replay_binding_events(owner, old, 0, 10).unwrap();
+        assert_eq!(events.len(), 1);
+        let old_sequence = events[0].sequence;
+        db.revoke_binding(owner, old).unwrap();
+        let new = db
+            .bind_conversation(owner, session.id, &key("new"))
+            .unwrap();
+        assert!(db.replay_binding_events(owner, old, 0, 10).is_err());
+        assert!(
+            db.replay_binding_events(owner, new, 0, 10)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(db.acknowledge_events(owner, new, old_sequence).is_err());
+        let intent = db
+            .record_intent(owner, new, "new-request", [2; 32])
+            .unwrap();
+        let events = db.replay_binding_events(owner, new, 0, 10).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].operation, intent.id);
+        assert_eq!(
+            db.acknowledge_events(owner, new, events[0].sequence)
+                .unwrap(),
+            events[0].sequence
+        );
+        let other = db.provision_owner().unwrap();
+        assert!(db.replay_binding_events(other, new, 0, 10).is_err());
     }
 }
