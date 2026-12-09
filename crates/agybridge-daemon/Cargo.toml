@@ -5,3 +5,4 @@ edition.workspace = true
 
 [dependencies]
 agybridge-core = { path = "../agybridge-core" }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
