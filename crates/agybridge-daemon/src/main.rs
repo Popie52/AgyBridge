@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod http_server;
+mod native_transport;
 
 use agybridge_core::protocol::{MAX_REQUEST_BYTES, ToolRequest};
 use agybridge_core::tools::ValidatedTool;
@@ -33,8 +34,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         return http_server::serve(port).await;
     }
+    if args.len() == 1 && args[0] == "native-demo" {
+        tokio::task::spawn_blocking(|| {
+            native_transport::serve_frames(
+                &mut io::stdin().lock(),
+                &mut io::stdout().lock(),
+                process_request,
+            )
+        })
+        .await??;
+        return Ok(());
+    }
     if !args.is_empty() {
-        return Err("usage: agybridge-daemon [serve PORT]".into());
+        return Err("usage: agybridge-daemon [serve PORT | native-demo]".into());
     }
 
     let response = tokio::task::spawn_blocking(|| -> io::Result<Value> {
