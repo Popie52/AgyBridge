@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "AgyBridge Local MCP Connector",
+  "version": "3.1.0",
+  "description": "Production MV3 Full-Auto Multimodal bridge connecting Web LLM tabs (ChatGPT, Claude, AI Studio, Gemini, DeepSeek, Grok, Perplexity, Qwen) to your local 52-tool MCP daemon (Firefox).",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "agybridge-mcp@local.dev",
+      "strict_min_version": "121.0"
+    }
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://claude.ai/*",
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "https://aistudio.google.com/*",
+    "https://gemini.google.com/*",
+    "https://chat.deepseek.com/*",
+    "https://grok.com/*",
+    "https://www.perplexity.ai/*",
+    "https://chat.qwen.ai/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AgyBridge MCP v3.0 Control & Approvals"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://claude.ai/*",
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://aistudio.google.com/*",
+        "https://gemini.google.com/*",
+        "https://chat.deepseek.com/*",
+        "https://grok.com/*",
+        "https://www.perplexity.ai/*",
+        "https://chat.qwen.ai/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

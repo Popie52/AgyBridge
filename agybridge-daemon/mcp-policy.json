@@ -1,0 +1,124 @@
+{
+  "schemaVersion": "3.0.0",
+  "evaluationOrder": [
+    "mode-guard",
+    "deny",
+    "ask",
+    "allow"
+  ],
+  "shellCompoundSplitting": true,
+  "rejectWildcardShellAllow": true,
+  "subagentInheritsParentPolicy": true,
+  "rules": [
+    {
+      "id": "deny-secrets-files",
+      "action": "deny",
+      "toolPattern": "view_file|view_file_outline|view_code_item|replace_file_content|multi_replace_file_content|apply_patch|write_to_file|delete_file|grep_search|run_command|config_get_set|extract_document|sqlite_query|attach_file_to_chat|open_in_desktop",
+      "argPattern": "\\.env\\b|id_rsa|id_ed25519|credentials|\\.aws/|\\.ssh/|mcp-token",
+      "description": "Block reading or writing secret files, SSH keys, and credential stores",
+      "enabled": true
+    },
+    {
+      "id": "deny-destructive-shell",
+      "action": "deny",
+      "toolPattern": "run_command",
+      "argPattern": "rm -rf|mkfs|dd if=|chmod 777|curl.*\\|.*sh|wget.*\\|.*sh|:\\(\\)\\{",
+      "description": "Deny destructive or remote-pipe shell commands even inside compound chains",
+      "enabled": true
+    },
+    {
+      "id": "ask-delete-file",
+      "action": "ask",
+      "toolPattern": "delete_file",
+      "description": "Require explicit approval before deleting workspace files",
+      "enabled": true
+    },
+    {
+      "id": "ask-sensitive-desktop-ops",
+      "action": "ask",
+      "toolPattern": "desktop_capture|clipboard_rw|open_in_desktop",
+      "description": "Require explicit approval before capturing desktop screens, reading/writing OS clipboard, or opening desktop apps",
+      "enabled": true
+    },
+    {
+      "id": "ask-workspace-switch",
+      "action": "ask",
+      "toolPattern": "workspace_switch",
+      "argPattern": "\"action\"\\s*:\\s*\"switch\"",
+      "description": "Require explicit approval before switching daemon active WORKSPACE_ROOT",
+      "enabled": true
+    },
+    {
+      "id": "ask-mutating-git-db-http",
+      "action": "ask",
+      "toolPattern": "git_repo|sqlite_query|local_http_request",
+      "argPattern": "\"action\"\\s*:\\s*\"(stage|commit|checkout)\"|\"read_only\"\\s*:\\s*false|\"method\"\\s*:\\s*\"(POST|PUT|PATCH|DELETE)\"",
+      "description": "Require explicit approval for git writes, non-readonly SQLite queries, and mutating localhost API requests",
+      "enabled": true
+    },
+    {
+      "id": "ask-attach-workspace-file",
+      "action": "ask",
+      "toolPattern": "attach_file_to_chat",
+      "argPattern": "\"path\"\\s*:",
+      "description": "Require explicit approval before uploading a workspace file directly into a Web LLM chat",
+      "enabled": true
+    },
+    {
+      "id": "allow-safe-tests",
+      "action": "allow",
+      "toolPattern": "run_command",
+      "argPattern": "node --test|node --check|npm test|npm run lint|git status|git diff|git log|git branch|ls|pwd|echo",
+      "description": "Allow safe local verification commands (exact argv-prefix matched)",
+      "enabled": true
+    },
+    {
+      "id": "allow-read-only-tools",
+      "action": "allow",
+      "toolPattern": "list_dir|view_file|view_file_outline|view_code_item|find_by_name|grep_search|get_diagnostics|git_status_diff|project_tree|find_symbol|git_repo|local_http_request|sqlite_query|extract_document|inspect_media|attach_file_to_chat|audit_and_metrics|workspace_switch|command_status|read_terminal|checkpoint_list|load_skill|describe_tool|fetch_artifact|browser_snapshot|browser_screenshot|browser_console|web_fetch|ask_user|system_info|port_and_service_check",
+      "description": "Allow read-only code intelligence, media/doc inspection, system telemetry, and artifact attachment",
+      "enabled": true
+    },
+    {
+      "id": "allow-scoped-workspace-edits",
+      "action": "allow",
+      "toolPattern": "replace_file_content|multi_replace_file_content|apply_patch|write_to_file|config_get_set|package_manager|docker_control|manage_workspace_config|checkpoint_create|checkpoint_rewind|set_mode|todo_write|kill_process|send_command_input|browser_navigate|browser_act",
+      "description": "Allow workspace-confined editing, configuration & harness controls (override to ask for strict review)",
+      "enabled": true
+    }
+  ],
+  "hooks": [
+    {
+      "id": "hook-block-env",
+      "phase": "PreToolUse",
+      "name": "Block Secret & Credential Access",
+      "description": "Fail-closed guard rejecting any file or shell access to .env, ~/.ssh, or private keys.",
+      "enabled": true,
+      "failClosed": true
+    },
+    {
+      "id": "hook-auto-checkpoint",
+      "phase": "PreToolUse",
+      "name": "Shadow-Git Auto-Checkpoint",
+      "description": "Snapshots tracked + untracked workspace files into shadow-git before file edits and shell commands.",
+      "enabled": true,
+      "failClosed": true
+    },
+    {
+      "id": "hook-secret-redaction",
+      "phase": "PostToolUse",
+      "name": "Output Secret Redaction",
+      "description": "Redacts Bearer tokens, API keys, and private key blocks before returning tool results or writing audit logs.",
+      "enabled": true,
+      "failClosed": true
+    },
+    {
+      "id": "hook-post-diagnostics",
+      "phase": "PostToolUse",
+      "name": "Auto-Diagnostics Notice After Edit",
+      "description": "Checks modified TypeScript/JS/Python/JSON files after edits and appends syntax status to tool output.",
+      "enabled": true,
+      "failClosed": false
+    }
+  ]
+}

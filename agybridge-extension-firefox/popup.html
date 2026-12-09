@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AgyBridge MCP v3.1 Control</title>
+  <style>
+    body { width: 455px; margin: 0; padding: 14px; font-family: system-ui, -apple-system, sans-serif; background: #020617; color: #f1f5f9; }
+    h1 { font-size: 14px; margin: 0 0 6px; display:flex; align-items:center; justify-content:space-between; }
+    h2 { font-size: 12px; margin: 12px 0 6px; color: #cbd5e1; display:flex; align-items:center; justify-content:space-between; }
+    .pill { font-size: 10px; background: #0ea5e9; color: #020617; padding: 2px 6px; border-radius: 999px; font-weight: 700; }
+    .meta { font-size: 11px; color: #94a3b8; margin-bottom: 8px; font-family: monospace; word-break: break-all; }
+    .status { font-size: 11px; padding: 8px 10px; border-radius: 6px; background: #0f172a; border: 1px solid #1e293b; margin-bottom: 10px; line-height: 1.45; white-space: pre-line; }
+    .fix-box { display: none; background: #451a03; border: 1px solid #f59e0b; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; font-size: 11px; }
+    .fix-box code { display: block; background: #020617; padding: 6px; border-radius: 4px; margin: 6px 0; word-break: break-all; font-size: 10.5px; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .inline-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+    .inline-row > input, .inline-row > select { flex: 1; margin: 0; }
+    .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 6px; padding: 10px; margin-bottom: 8px; }
+    .toggles { background: #0f172a; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .toggle { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #e2e8f0; cursor: pointer; }
+    pre { background: #020617; border: 1px solid #1e293b; padding: 8px; border-radius: 4px; font-size: 11px; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto; margin: 6px 0 8px; }
+    input[type="text"], input[type="password"], select { width: 100%; box-sizing: border-box; background: #020617; color: #f1f5f9; border: 1px solid #334155; border-radius: 4px; padding: 6px 8px; font-size: 11.5px; margin: 4px 0 6px; }
+    button { padding: 6px 10px; border-radius: 6px; border: none; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .primary { background: #0ea5e9; color: #020617; }
+    .secondary { background: #1e293b; color: #e2e8f0; }
+    .act { background: #059669; color: #ffffff; }
+    .plan { background: #f59e0b; color: #020617; }
+    .deny { background: #1e293b; color: #e2e8f0; margin-left: 6px; }
+    .mini { padding: 3px 7px; font-size: 10.5px; }
+    .hint { font-size: 11px; color: #94a3b8; margin: 4px 0 8px; }
+    details { margin-top: 8px; background: #0f172a; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 10px; }
+    summary { font-size: 11.5px; font-weight: 600; cursor: pointer; color: #cbd5e1; }
+    .cp-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; padding: 4px 0; border-bottom: 1px solid #1e293b; }
+    .thumb { max-width: 100%; max-height: 130px; border-radius: 6px; border: 1px solid #334155; margin-top: 6px; display: block; }
+  </style>
+</head>
+<body>
+  <h1>
+    <span>AgyBridge MCP Control</span>
+    <span class="pill">v3.1</span>
+  </h1>
+  <div id="ext-id" class="meta">Loading Extension Origin...</div>
+  <div id="daemon-status" class="status">Checking local daemon...</div>
+  <div id="origin-fix-box" class="fix-box">
+    <strong>Origin blocked (HTTP 403)</strong> — Restart the daemon allowing this origin:
+    <code id="origin-fix-cmd"></code>
+    <button id="copy-fix-btn" class="primary">Copy Fix Command</button>
+  </div>
+  <div class="toggles">
+    <label class="toggle">
+      <span style="min-width:96px;color:#cbd5e1;font-weight:600;">Autonomy:</span>
+      <select id="opt-autonomy-mode" style="margin:0;flex:1;">
+        <option value="full_auto">Full Automation (hands-free; hard deny + checkpoints active)</option>
+        <option value="workspace_auto">Workspace Auto (auto-edits/git/DB; asks on shell &amp; desktop)</option>
+        <option value="ask">Ask Mode (approval popup for writes &amp; shell)</option>
+      </select>
+    </label>
+    <label class="toggle">
+      <input id="opt-auto-bootstrap" type="checkbox" checked />
+      <span>Auto-inject 52 tools on Turn 1 (zero-click normal chat duality)</span>
+    </label>
+    <label class="toggle">
+      <input id="opt-auto-submit" type="checkbox" checked />
+      <span>Auto-send tool results &amp; screenshots back to chat</span>
+    </label>
+    <label class="toggle">
+      <input id="opt-auto-pop" type="checkbox" checked />
+      <span>Auto-open popup window for ask_user questions &amp; approvals</span>
+    </label>
+  </div>
+  <div class="row">
+    <button id="scan-tab-btn" class="primary">Scan Chat Tab</button>
+    <button id="rerun-latest-btn" class="secondary">Re-run Latest</button>
+    <button id="mode-act-btn" class="secondary">Act Mode</button>
+    <button id="mode-plan-btn" class="secondary">Plan Mode</button>
+    <button id="refresh-btn" class="secondary">Refresh</button>
+  </div>
+  <div id="scan-feedback" class="hint"></div>
+
+  <h2>
+    <span>Pending Approvals &amp; Questions</span>
+    <button id="approve-all-btn" class="primary mini" style="display:none;">Approve All</button>
+  </h2>
+  <div id="queue"></div>
+
+  <div id="result-section" style="display:none;">
+    <h2>Latest Tool Output</h2>
+    <div id="last-attachment-preview"></div>
+    <pre id="last-result"></pre>
+    <div class="row">
+      <button id="insert-result-btn" class="primary">Insert Into Chat Box</button>
+      <button id="copy-result-btn" class="secondary">Copy Result</button>
+    </div>
+  </div>
+
+  <details id="workspace-panel">
+    <summary>Workspace Root Switcher</summary>
+    <div style="margin-top:6px;">
+      <select id="recent-workspaces-select"></select>
+      <div class="inline-row">
+        <input id="workspace-path-input" type="text" placeholder="/absolute/path/to/project" />
+        <button id="switch-workspace-btn" class="primary mini">Switch</button>
+      </div>
+    </div>
+  </details>
+
+  <details id="attach-panel">
+    <summary>Attach Local File or Screenshot to Chat</summary>
+    <div style="margin-top:6px;">
+      <div class="inline-row">
+        <input id="attach-path-input" type="text" placeholder="Relative file path (e.g. src/app.ts or chart.png)" />
+        <button id="attach-file-btn" class="primary mini">Attach</button>
+      </div>
+      <div id="recent-artifacts-list" class="hint"></div>
+    </div>
+  </details>
+
+  <details id="checkpoints-panel">
+    <summary>Shadow-Git Checkpoints &amp; Rewind</summary>
+    <div id="checkpoints-list" class="hint" style="margin-top:6px;">Open to load checkpoints...</div>
+  </details>
+
+  <details id="processes-panel">
+    <summary>Background Processes</summary>
+    <div id="processes-list" class="hint" style="margin-top:6px;">Open to inspect processes...</div>
+  </details>
+
+  <details id="audit-panel">
+    <summary>Recent Security Audit Log</summary>
+    <div id="audit-list" class="hint" style="margin-top:6px;">Open to view audit log...</div>
+  </details>
+
+  <details>
+    <summary>Daemon Connection Settings</summary>
+    <div style="margin-top:8px;">
+      <label class="hint">Local Daemon URL (127.0.0.1 / localhost only)</label>
+      <input id="cfg-daemon-url" type="text" placeholder="http://127.0.0.1:3100/mcp" />
+      <label class="hint">Bearer Token (MCP_TOKEN)</label>
+      <input id="cfg-auth-token" type="password" placeholder="agy_128bit_secure_token_9f8e7d6c5b4a3210" />
+      <button id="save-daemon-cfg" class="primary">Save &amp; Reconnect</button>
+    </div>
+  </details>
+  <script src="popup.js"></script>
+</body>
+</html>
