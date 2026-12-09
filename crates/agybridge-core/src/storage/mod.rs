@@ -1,10 +1,11 @@
+pub mod conversations;
 pub mod sessions;
 
 use rusqlite::{Connection, TransactionBehavior};
 use std::{path::Path, time::Duration};
 use thiserror::Error;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const INITIAL_SCHEMA: &str = include_str!("migrations/001_initial.sql");
 
 #[derive(Debug, Error)]
@@ -56,13 +57,16 @@ impl Database {
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version: i64 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        match version {
-            0 => {
-                transaction.execute_batch(INITIAL_SCHEMA)?;
-                transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-            }
-            SCHEMA_VERSION => {}
-            other => return Err(StorageError::UnsupportedSchema(other)),
+        if !(0..=SCHEMA_VERSION).contains(&version) {
+            return Err(StorageError::UnsupportedSchema(version));
+        }
+        if version < 1 {
+            transaction.execute_batch(INITIAL_SCHEMA)?;
+            transaction.pragma_update(None, "user_version", 1)?;
+        }
+        if version < 2 {
+            transaction.execute_batch(include_str!("migrations/002_conversations.sql"))?;
+            transaction.pragma_update(None, "user_version", 2)?;
         }
         transaction.commit()?;
         Ok(())
@@ -85,7 +89,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("state.sqlite");
         let db = Database::open(&path).unwrap();
-        assert_eq!(db.schema_version().unwrap(), 1);
+        assert_eq!(db.schema_version().unwrap(), 2);
         db.connection
             .execute(
                 "INSERT INTO installations VALUES (?, ?)",
