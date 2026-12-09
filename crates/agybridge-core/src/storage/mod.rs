@@ -1,4 +1,5 @@
 pub mod conversations;
+pub mod operations;
 pub mod sessions;
 pub mod workspaces;
 
@@ -6,7 +7,7 @@ use rusqlite::{Connection, TransactionBehavior};
 use std::{path::Path, time::Duration};
 use thiserror::Error;
 
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 const INITIAL_SCHEMA: &str = include_str!("migrations/001_initial.sql");
 
 #[derive(Debug, Error)]
@@ -77,6 +78,10 @@ impl Database {
             transaction.execute_batch(include_str!("migrations/004_workspaces.sql"))?;
             transaction.pragma_update(None, "user_version", 4)?;
         }
+        if version < 5 {
+            transaction.execute_batch(include_str!("migrations/005_operations.sql"))?;
+            transaction.pragma_update(None, "user_version", 5)?;
+        }
         transaction.commit()?;
         Ok(())
     }
@@ -98,7 +103,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("state.sqlite");
         let db = Database::open(&path).unwrap();
-        assert_eq!(db.schema_version().unwrap(), 4);
+        assert_eq!(db.schema_version().unwrap(), 5);
         db.connection
             .execute(
                 "INSERT INTO installations VALUES (?, ?)",

@@ -190,7 +190,7 @@ mod tests {
         conn.pragma_update(None, "user_version", 1).unwrap();
         drop(conn);
         let db = Database::open(&path).unwrap();
-        assert_eq!(db.schema_version().unwrap(), 4);
+        assert_eq!(db.schema_version().unwrap(), 5);
         let count: i64 = db
             .connection
             .query_row("SELECT COUNT(*) FROM installations", [], |r| r.get(0))
