@@ -5,5 +5,7 @@ edition.workspace = true
 
 [dependencies]
 agybridge-core = { path = "../agybridge-core" }
+axum = "0.8.9"
 serde_json = "1.0.157"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+tower-http = { version = "0.7.1", features = ["limit", "timeout"] }

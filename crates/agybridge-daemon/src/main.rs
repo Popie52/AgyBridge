@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod http_server;
+
 use agybridge_core::protocol::{MAX_REQUEST_BYTES, ToolRequest};
 use agybridge_core::tools::ValidatedTool;
 use serde_json::{Value, json};
@@ -23,6 +25,18 @@ fn process_request(bytes: &[u8]) -> Value {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "serve") {
+        let port: u16 = args.get(1).map(String::as_str).unwrap_or("3101").parse()?;
+        if port == 0 || args.len() > 2 {
+            return Err("invalid server arguments".into());
+        }
+        return http_server::serve(port).await;
+    }
+    if !args.is_empty() {
+        return Err("usage: agybridge-daemon [serve PORT]".into());
+    }
+
     let response = tokio::task::spawn_blocking(|| -> io::Result<Value> {
         let mut input = Vec::new();
         io::stdin()
