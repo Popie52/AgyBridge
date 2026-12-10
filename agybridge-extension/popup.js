@@ -533,3 +533,17 @@ document.getElementById('copy-result-btn').addEventListener('click', async () =>
 });
 
 render();
+
+function initializeOriginDisplay() {
+  const url=new URL(chrome.runtime.getURL('/'));
+  const origin=url.protocol+'//'+url.host;
+  const field=document.getElementById('cfg-extension-origin');
+  const copy=document.getElementById('copy-extension-origin');
+  field.value=origin;
+  copy.addEventListener('click',async()=>{
+    field.focus();field.select();
+    try {await navigator.clipboard.writeText(origin);copy.textContent='Copied';}
+    catch {copy.textContent='Selected — press Ctrl/Cmd+C';}
+  });
+}
+initializeOriginDisplay();

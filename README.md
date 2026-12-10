@@ -24,6 +24,8 @@ Use the complete desktop runtime in `agybridge-daemon` with `agybridge-extension
 4. Configure the local connection in the extension popup and select your intended workspace.
 5. Initialize the AI conversation and review tool requests.
 
+See [Chrome and Firefox connection setup](docs/connection-setup.md) for origin registration and troubleshooting.
+
 See the [full installation guide](docs/legacy/README.md) for additional dependencies and configuration.
 
 New installations default to explicit approval. Existing installations may retain their settings.
